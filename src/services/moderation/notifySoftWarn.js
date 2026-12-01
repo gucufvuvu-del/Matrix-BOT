@@ -1,78 +1,81 @@
-import { EmbedBuilder } from "discord.js";
+import { EmbedBuilder } from 'discord.js';
+import { logger } from '../../utils/logger.js';
+
+const RED_COLOR = 0xdc2626;
+const AMBER_COLOR = 0xf59e0b;
+const LAW_BANNER_URL = 'https://example.com/law-applies-to-all.png';
 
 /**
- * Sends a soft-warning notification via DM and optionally logs/notifies in a channel.
+ * Sends a soft-warning DM notification to the target user.
  *
- * @param {Object} options
- * @param {import("discord.js").Guild} options.guild
- * @param {import("discord.js").User} options.targetUser
- * @param {import("discord.js").User | null} [options.moderator]
- * @param {string} [options.reason]
- * @param {number} [options.softWarnCount]
- * @param {import("discord.js").TextChannel | null} [options.logChannel]
- * @param {string | null} [options.bannerUrl]
- * @returns {Promise<{ dmSent: boolean, channelSent: boolean }>}
+ * @param {import('discord.js').User} target
+ * @param {Object} [details]
+ * @param {string} [details.guildName]
+ * @param {string} [details.moderatorTag]
+ * @param {string} [details.reason]
+ * @param {number} [details.softCount]
+ * @param {number} [details.threshold]
+ * @param {string | number | null} [details.warningId]
+ * @param {boolean} [details.escalated]
+ * @param {number | null} [details.officialTotalCount]
+ * @returns {Promise<{ delivered: boolean }>}
  */
-export async function notifySoftWarn({
-  guild,
-  targetUser,
-  moderator = null,
-  reason = "لم يتم تحديد سبب",
-  softWarnCount = 1,
-  logChannel = null,
-  bannerUrl = null,
-}) {
-  let dmSent = false;
-  let channelSent = false;
-
-  const dmEmbed = new EmbedBuilder()
-    .setColor(0xf59e0b)
-    .setTitle("تنبيه إشرافي (Soft Warning)")
-    .setDescription(
-      `# لقد تلقيت تنبيهاً إشرافياً في **${guild?.name ?? "الخادم"}**\n\n` +
-        `**السبب:** ${reason}\n` +
-        `**عدد التنبيهات الحالية:** ${softWarnCount}`
-    )
-    .setTimestamp();
-
-  if (bannerUrl) {
-    dmEmbed.setImage(bannerUrl);
-  }
-
-  try {
-    await targetUser.send({ embeds: [dmEmbed] });
-    dmSent = true;
-  } catch {
-    dmSent = false;
-  }
-
-  if (logChannel && typeof logChannel.send === "function") {
-    const modEmbed = new EmbedBuilder()
-      .setColor(0xf59e0b)
-      .setTitle("إشعار Soft Warn")
-      .setDescription(
-        `# تم إرسال تنبيه Soft Warn\n\n` +
-          `**العضو:** ${targetUser} (\`${targetUser.id}\`)\n` +
-          `**المشرف:** ${moderator ? `${moderator} (\`${moderator.id}\`)` : "غير محدد"}\n` +
-          `**السبب:** ${reason}\n` +
-          `**إجمالي Soft Warns:** ${softWarnCount}\n` +
-          `**حالة الرسالة الخاصة (DM):** ${dmSent ? "تم الإرسال ✅" : "تعذر الإرسال ❌"}`
-      )
-      .setTimestamp();
-
-    if (bannerUrl) {
-      modEmbed.setImage(bannerUrl);
+export async function notifySoftWarn(target, details = {}) {
+    if (!target || typeof target.send !== 'function') {
+        return { delivered: false };
     }
+
+    const {
+        guildName = 'الخادم',
+        moderatorTag = 'إدارة السيرفر',
+        reason = 'لم يتم تحديد سبب',
+        softCount = 1,
+        threshold = 3,
+        warningId = null,
+        escalated = false,
+        officialTotalCount = null,
+    } = details;
+
+    const lines = [
+        `## السيرفر: **${guildName}**`,
+        `## المشرف: **${moderatorTag}**`,
+        `## السبب: ${reason}`,
+        `## التحذيرات الخفيفة الحالية: **${softCount} / ${threshold}**`,
+    ];
+
+    if (warningId) {
+        lines.push(`## رقم السجل: \`${warningId}\``);
+    }
+
+    if (escalated) {
+        lines.push(
+            `## التحويل الرسمي: **تم تحويلك إلى (+1) وورن رسمي**${
+                officialTotalCount ? ` — **الإجمالي: ${officialTotalCount}**` : ''
+            }`
+        );
+    }
+
+    const embed = new EmbedBuilder()
+        .setColor(escalated ? RED_COLOR : AMBER_COLOR)
+        .setTitle(
+            escalated
+                ? '# 🚨 تنبيه إشرافي وتحويل إلى وورن رسمي'
+                : '# ⚠️ تنبيه إشرافي (تحذير خفيف)'
+        )
+        .setDescription(lines.join('\n'))
+        .setImage(LAW_BANNER_URL)
+        .setTimestamp();
 
     try {
-      await logChannel.send({ embeds: [modEmbed] });
-      channelSent = true;
-    } catch {
-      channelSent = false;
+        await target.send({ embeds: [embed] });
+        return { delivered: true };
+    } catch (error) {
+        logger.debug?.('Failed to send softwarn DM to user', {
+            userId: target.id,
+            error: error?.message,
+        });
+        return { delivered: false };
     }
-  }
-
-  return { dmSent, channelSent };
 }
 
 export default notifySoftWarn;
