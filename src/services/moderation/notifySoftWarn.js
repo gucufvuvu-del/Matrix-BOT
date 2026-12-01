@@ -59,8 +59,8 @@ export async function notifySoftWarn(target, details = {}) {
         .setColor(escalated ? RED_COLOR : AMBER_COLOR)
         .setTitle(
             escalated
-                ? '# 🚨 تنبيه إشرافي وتحويل إلى وورن رسمي'
-                : '# ⚠️ تنبيه إشرافي (تحذير خفيف)'
+                ? '🚨 تنبيه إشرافي وتحويل إلى وورن رسمي'
+                : '⚠️ تنبيه إشرافي (تحذير خفيف)'
         )
         .setDescription(lines.join('\n'))
         .setImage(LAW_BANNER_URL)
